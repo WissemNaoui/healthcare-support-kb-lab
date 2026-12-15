@@ -1,85 +1,114 @@
-# healthcare-support-kb-lab
+# Healthcare Support & KB Lab
 
-**Healthcare Application Support, SQL & Knowledge Base Lab** – a realistic L1 troubleshooting environment simulating an appointment & billing system (PostgreSQL · Docker · REST APIs · Next.js).
+Hands-on L1 Application Support portfolio lab simulating a healthcare appointment & billing system (200k patients, 3k appointments, 800 claims). All data is fictional; no real patient information (PHI) is used.
 
-It demonstrates the day-to-day skills of an **L1 Application Support / Healthcare IT** analyst: working tickets against **SLA priorities (P1–P3)**, diagnosing with **SQL**, reproducing **HTTP 401/403/400/502** errors, writing **KB runbooks**, and **escalating to L2** with evidence.
+## Screenshots
 
-> All data is fictional. No real patient information is used.
+### Ticket Queue & Live SLA Tracking
+![Ticket Queue](docs/screenshots/ticket-queue.png)
 
-## What is inside
+### SQL Diagnostics Console
+![SQL Lab](docs/screenshots/sql-lab.png)
 
-| Path | Purpose |
-|---|---|
-| `schema.sql` | 4 core tables – `patients`, `appointments`, `insurance_claims`, `app_users` – plus `api_logs` and `tickets` |
-| `seed_data.sql` | Seed data (200k patients, 3k appointments, 800 claims, API logs) with deliberate defects |
-| `diagnostic_queries.sql` | All diagnostic SQL used in the tickets (JOIN, GROUP BY / HAVING, EXPLAIN ANALYZE) |
-| `kb-articles/` | 5 KB / SOP runbooks (verify → fix → escalate) |
-| `docker-compose.yml` | Stand-alone PostgreSQL for the psql-only workflow |
-| `src/` | The interactive lab app: ticket queue with live SLA clocks, read-only SQL console, API console, KB viewer |
+### Ticket Triage & API Console
+![Ticket Detail](docs/screenshots/ticket-detail.png)
 
-## Tickets (7)
+---
 
-| # | Priority | Issue | Skills shown | Outcome |
-|---|---|---|---|---|
-| 101 | **P1** | User cannot log in | `app_users` lock/role flags, HTTP 401 vs 403 log, safe unlock | Resolved L1 |
-| 102 | **P2** | Duplicate / orphan claims break billing | `GROUP BY … HAVING COUNT(*) > 1`, `LEFT JOIN … IS NULL`, soft-void | L1 fix + L2 hand-off |
-| 103 | **P2** | Patient search timing out (504) | `EXPLAIN ANALYZE`, Seq Scan → missing index | Escalated to DBA |
-| 104 | **P1** | Portal unreachable (502/500) | Docker status, port binding, `nslookup`, nginx/API logs | Escalated to L2 on-call |
-| 105 | **P3** | HTTP 400 – date format | cURL/Postman, JSON payload, ISO 8601 | Workaround + defect to L2/Dev |
-| 106 | **P2** | Provider double-booked | `GROUP BY … HAVING`, `string_agg`, JOINs | Resolved L1 |
-| 107 | **P3** | Claims PENDING > 30 days | Aging report, PHI-minimal reporting | Resolved L1 |
+## Quick Start
 
-SLA policy: **P1** respond 15 min / resolve 4 h · **P2** 1 h / 8 h · **P3** 4 h / 3 days.
+### Option A: Run the Interactive Web App (Next.js + PostgreSQL)
 
-## Knowledge base
-
-1. `KB-001` User cannot log in (401 / 403, locked account)
-2. `KB-002` Duplicate & orphan claims (+ aging report)
-3. `KB-003` Slow patient search – EXPLAIN & missing index
-4. `KB-004` Portal unreachable – Docker, ports, DNS, 502/500
-5. `KB-005` API 400 errors, date-format validation & L2 escalation template
-
-## Run it
-
-### Option A – the interactive app (Next.js + PostgreSQL)
+This repo contains a Next.js (`src/`) + PostgreSQL interactive lab simulating the healthcare support environment, including:
+- **Ticket queue (`#101`–`#107`)** with live SLA clocks and escalation workflows
+- **SQL Diagnostics** console (`/sql-lab`, read-only) with preloaded ticket queries
+- **API & Log Console** inside ticket views (`/tickets/[id]`) to inspect HTTP statuses (`400/401/403/500/502/504`) and reproduce failures
+- **KB Viewer** (`/kb`) for runbooks `KB-001` through `KB-005`
+- **Reset lab data** button to restore the initial broken/seeded state
 
 ```bash
 npm install
-# set DATABASE_URL in .env, e.g. postgresql://postgres:postgres@127.0.0.1:5432/app_db
-npm run build && npm start
+cp .env.example .env
+docker compose up -d
+npx drizzle-kit push
+npm run dev
 ```
 
-The first page load creates and seeds the lab database from `schema.sql` + `seed_data.sql`. Use **Reset lab data** on the dashboard to start over.
+Then open [http://localhost:3000](http://localhost:3000) (if using your own local Postgres on port `5432` instead of Docker, update `DATABASE_URL` in `.env` before running `npx drizzle-kit push`).
 
-Useful endpoints (all logged to `api_logs`):
+### Option B: SQL-Only Lab (Docker PostgreSQL)
 
-```bash
-# 401 / 403 / 200 depending on the account state (password for all lab users: Lab!2025)
-curl -i -X POST localhost:3000/api/lab/login -H "Content-Type: application/json" \
-  -d '{"username":"mchen.frontdesk","password":"Lab!2025"}'
-
-# 400 INVALID_DATE_FORMAT
-curl -i -X POST localhost:3000/api/lab/appointments -H "Content-Type: application/json" \
-  -d '{"patient_id":3,"provider_name":"Dr. Hassan","scheduled_at":"03/14/2025 09:30"}'
-```
-
-### Option B – just the SQL
+If you only want to run the database and diagnostic SQL queries directly:
 
 ```bash
 docker compose up -d
+# Wait ~5-10 seconds on first start for schema.sql and seed_data.sql to finish loading
 psql postgresql://postgres:postgres@localhost:5433/healthcare_lab -f diagnostic_queries.sql
 ```
 
-## Optional bonus: log the tickets in a real ITSM tool
+---
 
-Create the 7 tickets in **Jira Service Management (free)** or **Freshdesk (trial)**, set priority = P1/P2/P3, paste the escalation template from each ticket page, and add 1–2 screenshots here:
+## Simulated Tickets (`#101`–`#107`)
 
+| Ticket | Title | Priority | Category | Outcome | What You Do |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **#101** | User cannot log in - "Account locked" at front desk | **P1** | Access / Authentication | Resolved L1 | Check user status & audit logs; unlock after verification (`KB-001`) |
+| **#102** | Claim submission failing - duplicate / orphan claims | **P2** | Billing / Data | Escalated to DBA / Billing Eng | SQL `GROUP BY ... HAVING` + `LEFT JOIN ... IS NULL` (`KB-002`) |
+| **#103** | Patient record search timing out (HTTP 504) | **P2** | Performance / Database | Escalated to DBA | `EXPLAIN ANALYZE` shows `Seq Scan` on 200k patients; missing index (`KB-003`) |
+| **#104** | Healthcare portal unreachable (HTTP 502 / 500) | **P1** | Infrastructure / Network | Escalated to L2 on-call | Health check, Docker/Nginx/DNS triage, structured log evidence (`KB-004`) |
+| **#105** | Appointment creation rejected - HTTP 400 date format | **P3** | API / Data Validation | Resolved L1 | Reproduce via API console / `curl`, guide user to ISO-8601 (`KB-005`) |
+| **#106** | Provider double-booked - two patients at the same slot | **P2** | Scheduling / Data | Resolved L1 + Bug logged | SQL overlap check; escalate data-integrity bug (`KB-005`) |
+| **#107** | Billing manager: claims stuck in PENDING > 30 days | **P3** | Reporting / Billing | Resolved L1 | SQL aging report + PHI-minimal summary (`KB-002`) |
+
+---
+
+## SLA Policy
+
+| Priority | Definition | First Response | Resolution |
+| :--- | :--- | :--- | :--- |
+| **P1** | System down, no one can work, patient safety risk | 15m | 4h |
+| **P2** | Major feature broken, workaround exists / group of users | 1h | 8h |
+| **P3** | Single user, cosmetic, how-to or reporting request | 4h | 3 days |
+
+---
+
+## Knowledge Base Articles
+
+- [`kb-articles/KB-001-account-lockout.md`](kb-articles/KB-001-account-lockout.md) — Account Lockout & Authentication Troubleshooting
+- [`kb-articles/KB-002-claims-reconciliation.md`](kb-articles/KB-002-claims-reconciliation.md) — Claims Reconciliation & Stuck Pending Claims
+- [`kb-articles/KB-003-patient-search-timeout.md`](kb-articles/KB-003-patient-search-timeout.md) — Patient Search Timeout (HTTP 504) & Missing Index Triage
+- [`kb-articles/KB-004-portal-unreachable-502.md`](kb-articles/KB-004-portal-unreachable-502.md) — Portal Unreachable (HTTP 502 / 500) & L2 Escalation Runbook
+- [`kb-articles/KB-005-appointment-api-400.md`](kb-articles/KB-005-appointment-api-400.md) — Appointment Scheduling API Errors (HTTP 400) & Double-Booking Checks
+
+---
+
+## API Troubleshooting Examples
+
+```bash
+# 1. Health check (Ticket #104)
+curl -s http://localhost:3000/api/health
+
+# 2. Reproduce HTTP 400 Bad Request on invalid date format (Ticket #105)
+curl -i -X POST http://localhost:3000/api/lab/appointments \
+  -H "Content-Type: application/json" \
+  -d '{"patientId":1,"providerId":1,"scheduledAt":"12/31/2026 09:00"}'
+
+# 3. Reproduce slow patient search (Ticket #103)
+curl -i "http://localhost:3000/api/lab/patients/search?lastName=Smith"
 ```
-docs/screenshots/jira-queue.png
-docs/screenshots/ticket-102-escalation.png
+
+---
+
+## Project Structure
+
+```text
+healthcare-support-kb-lab/
+├── docs/screenshots/       # UI screenshots shown in README
+├── kb-articles/            # L1 Knowledge Base / SOP runbooks (KB-001 – KB-005)
+├── src/                    # Next.js App Router lab (/tickets/[id], /sql-lab, /kb)
+├── schema.sql              # PostgreSQL schema (patients, providers, appointments, claims, audit_logs, tickets)
+├── seed_data.sql           # Synthetic healthcare dataset (200k patients, 3k appointments, 800 claims)
+├── diagnostic_queries.sql  # Ready-to-run SQL triage queries for Tickets #101–#107
+├── docker-compose.yml      # Standalone PostgreSQL 16 container on port 5433
+└── .env.example            # Sample environment configuration
 ```
-
-## CV bullets
-
-- Built a simulated healthcare appointment and billing environment (PostgreSQL, Docker, REST APIs) to diagnose and resolve L1 functional and technical incidents within defined SLA priorities.
-- Authored SQL diagnostic queries for duplicate claims, access errors, and latency issues alongside structured Knowledge Base (KB) runbooks and L2 escalation documentation.
